@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dodaj aktywność — Zabawa Aktywnościowa</title>
+<style>
+  :root{--bg:#f5f0ea;--card:#fff;--text:#2c2520;--muted:#7a7068;--border:#e3dacb;
+        --accent:#b4531d;--accent2:#cc7a26;--green:#2d8a56;--red:#c8392b;--soft:#efe2c4}
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;color:var(--text);
+       background:linear-gradient(180deg,#dbe0d6 0%,#efe2c4 40%,#e3ad6a 100%);background-attachment:fixed;min-height:100vh;padding:0 0 2.5rem}
+  header{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;text-align:center;padding:1.3rem 1rem 1.1rem}
+  header h1{font-size:1.3rem;font-weight:900}
+  header p{opacity:.9;font-size:.82rem;margin-top:.2rem}
+  .wrap{max-width:440px;margin:0 auto;padding:0 .85rem}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:1.1rem;margin-top:.9rem;box-shadow:0 2px 10px rgba(120,70,20,.1)}
+  h2{font-size:1.02rem;margin-bottom:.7rem;color:#3a2e22}
+  label{display:block;font-size:.8rem;color:var(--muted);font-weight:600;margin:.6rem 0 .25rem}
+  input,select{width:100%;padding:.7rem .8rem;border:1px solid var(--border);border-radius:10px;font-size:1rem;background:#fff;color:var(--text)}
+  .btn{display:block;width:100%;padding:.8rem;border:none;border-radius:11px;font-size:1rem;font-weight:800;cursor:pointer;margin-top:.8rem;
+       background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
+  .btn.ghost{background:none;border:1px solid var(--border);color:var(--muted);font-weight:700}
+  .btn:disabled{opacity:.5;cursor:default}
+  .acts{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+  .act{padding:1rem .6rem;border:2px solid var(--border);border-radius:12px;background:#fff;font-weight:800;font-size:.95rem;cursor:pointer;text-align:center}
+  .act .ic{display:block;font-size:1.7rem;margin-bottom:.25rem}
+  .act.sel{border-color:var(--accent);background:#fff6ee}
+  .preview{background:var(--soft);border-radius:10px;padding:.7rem .85rem;margin-top:.8rem;font-size:.9rem;font-weight:700}
+  .preview .sub{font-weight:500;font-size:.78rem;color:var(--muted);margin-top:.2rem}
+  .ok{color:var(--green)} .bad{color:var(--red)}
+  .note{background:#fff6e6;border:1px solid #f0d9a8;border-radius:10px;padding:.6rem .8rem;font-size:.82rem;color:#7a5a1a;margin-top:.8rem;line-height:1.5}
+  .msg{font-size:.85rem;margin-top:.6rem;line-height:1.5}
+  .entry{display:flex;align-items:center;gap:.5rem;padding:.55rem 0;border-bottom:1px solid #f0ebe3;font-size:.88rem}
+  .entry:last-child{border-bottom:none}
+  .entry .x{margin-left:auto;border:none;background:#fdeae8;color:var(--red);border-radius:7px;padding:.3rem .55rem;font-weight:800;cursor:pointer}
+  .who{display:flex;align-items:center;gap:8px;font-size:.82rem;color:var(--muted)}
+  .who b{color:var(--text)}
+  .hidden{display:none}
+  .err{color:var(--red);font-weight:700}
+  .cfg{background:#fdeae8;border:1px solid #f3b8b0;color:#8a2a1e;border-radius:10px;padding:.7rem .85rem;font-size:.83rem;margin-top:.9rem;line-height:1.5}
+  footer{text-align:center;font-size:.72rem;color:var(--muted);padding:1rem}
+</style>
+</head>
+<body>
+<header>
+  <h1>🍂 Dodaj aktywność</h1>
+  <p>Zabawa Aktywnościowa</p>
+</header>
+<div class="wrap" id="app">
+  <div class="card"><div class="msg">Wczytywanie…</div></div>
+</div>
+<footer>Pamiętaj: zrzut ekranu wrzuć na grupę WhatsApp 📸</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// ══════════════════════════════════════════════════════════════
+// KONFIGURACJA — wklej dane swojego projektu Supabase.
+// SUPABASE_ANON_KEY to PUBLICZNY anon key (bezpieczny w tym pliku).
+// NIE wklejaj tu service_role key!
+// ══════════════════════════════════════════════════════════════
+const SUPABASE_URL      = 'https://vqgbhxtukitlezyizfpg.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_uvF5PpWacs7JbSgk4VUXrg_Fn89Fb7b';
+
+// ── Zasady punktacji — podgląd punktów (te same minima co tablica) ──
+const RUN_MIN=3, WALK_MIN=3, ROWER_MIN=8, SWIM_MIN=0.8, GPS_TOL=0.05, TIME_MIN=30, ACT_CAP=75;
+const MULT={walk:0.5,bike:0.3,swim:5.0};
+const meetsMin=(km,m)=>km>=m*(1-GPS_TOL);
+const tier=d=>d<TIME_MIN?0:(d>=50?40:25);
+const r1=x=>Math.round(x*10)/10;
+const CATS=[
+  {v:'run', ic:'🏃', l:'Bieg',           kind:'dist', min:RUN_MIN,   mt:'3 km'},
+  {v:'walk',ic:'🚶', l:'Spacer',         kind:'dist', min:WALK_MIN,  mt:'3 km'},
+  {v:'bike',ic:'🚴', l:'Rower',          kind:'dist', min:ROWER_MIN, mt:'8 km'},
+  {v:'swim',ic:'🏊', l:'Pływanie',       kind:'dist', min:SWIM_MIN,  mt:'800 m'},
+  {v:'time',ic:'💪', l:'Trening na czas',kind:'time', min:TIME_MIN,  mt:'30 min'},
+];
+const TIME_TYPES=[['gym','Siłownia'],['yoga','Joga'],['pilates','Pilates'],['other','Inne']];
+const todayISO=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+
+const app=document.getElementById('app');
+let sb=null, me=null;        // me = rekord z participants
+let sel=null;                // wybrana kategoria (obiekt z CATS)
+
+function configOk(){ return SUPABASE_URL.indexOf('REPLACE')===-1 && SUPABASE_ANON_KEY.indexOf('REPLACE')===-1; }
+
+// ── Podgląd punktów za jedną aktywność ──
+function previewPts(cat, val){
+  if(cat.kind==='dist'){
+    const km=parseFloat(val)||0;
+    if(!meetsMin(km,cat.min)) return {bad:true, html:'<span class="bad">❌ poniżej minimum '+cat.mt+' — nie liczy się</span>'};
+    const mult=cat.v==='run'?1:MULT[cat.v];
+    const pts=Math.min(ACT_CAP, r1(km*mult*5));
+    const cap=km*mult*5>75?' (limit 75)':'';
+    return {bad:false, html:'<span class="ok">✅ '+km+' km → +'+pts+' pkt'+cap+'</span>'};
+  } else {
+    const d=parseInt(val)||0;
+    if(d<TIME_MIN) return {bad:true, html:'<span class="bad">❌ poniżej minimum 30 min — nie liczy się</span>'};
+    return {bad:false, html:'<span class="ok">✅ '+d+' min → +'+tier(d)+' pkt</span>'};
+  }
+}
+
+// ══════════════ EKRANY ══════════════
+
+function screenLogin(sentTo){
+  app.innerHTML =
+   '<div class="card"><h2>Zaloguj się e‑mailem</h2>'
+   + (sentTo
+      ? '<div class="msg">📬 Wysłaliśmy link na <b>'+sentTo+'</b>.<br>Otwórz go na tym urządzeniu, żeby się zalogować.</div>'
+        +'<button class="btn ghost" onclick="screenLogin()">Wróć</button>'
+      : '<label>Twój e‑mail (ten z zaproszenia)</label>'
+        +'<input id="em" type="email" inputmode="email" placeholder="imie@example.com" autocomplete="email">'
+        +'<button class="btn" id="loginBtn" onclick="doLogin()">Wyślij link do logowania</button>'
+        +'<div class="msg" id="loginMsg"></div>')
+   + (configOk()?'':'<div class="cfg">⚠️ Strona nie jest jeszcze skonfigurowana — admin musi wkleić SUPABASE_URL i anon key.</div>')
+   + '</div>';
+}
+
+async function doLogin(){
+  const email=(document.getElementById('em').value||'').trim().toLowerCase();
+  const msg=document.getElementById('loginMsg');
+  if(!email || email.indexOf('@')<1){ msg.innerHTML='<span class="err">Podaj poprawny e‑mail.</span>'; return; }
+  document.getElementById('loginBtn').disabled=true;
+  const {error}=await sb.auth.signInWithOtp({email, options:{emailRedirectTo:window.location.href.split('#')[0]}});
+  if(error){ msg.innerHTML='<span class="err">Błąd: '+error.message+'</span>'; document.getElementById('loginBtn').disabled=false; }
+  else screenLogin(email);
+}
+
+async function screenApp(){
+  // pobierz rekord uczestnika po mailu
+  const email=(await sb.auth.getUser()).data.user.email.toLowerCase();
+  const {data:part}=await sb.from('participants').select('*').eq('email',email).maybeSingle();
+  if(!part){
+    app.innerHTML='<div class="card"><h2>Hmm…</h2><div class="msg">Twój e‑mail (<b>'+email+'</b>) nie jest na liście uczestników. Zgłoś się do admina.</div>'
+      +'<button class="btn ghost" onclick="logout()">Wyloguj</button></div>';
+    return;
+  }
+  me=part;
+  renderWizard();
+}
+
+function renderWizard(){
+  const acts=CATS.map(c=>'<div class="act'+(sel&&sel.v===c.v?' sel':'')+'" onclick="pick(\''+c.v+'\')"><span class="ic">'+c.ic+'</span>'+c.l+'</div>').join('');
+  let detail='';
+  if(sel){
+    if(sel.kind==='dist'){
+      detail='<label>Dystans (km)</label><input id="val" type="number" step="0.01" min="0" inputmode="decimal" placeholder="np. '+(sel.v==='swim'?'1.2':'8')+'" oninput="onVal()">';
+    } else {
+      detail='<label>Rodzaj treningu</label><select id="tt">'+TIME_TYPES.map(t=>'<option value="'+t[0]+'">'+t[1]+'</option>').join('')+'</select>'
+            +'<label>Czas (min)</label><input id="val" type="number" step="1" min="0" inputmode="numeric" placeholder="np. 45" oninput="onVal()">';
+    }
+    detail+='<label>Data</label><input id="dt" type="date" value="'+todayISO()+'">';
+    detail+='<div class="preview" id="pv"><span style="color:#999">Podaj wartość, żeby zobaczyć punkty.</span></div>';
+    detail+='<div class="note">ℹ️ Do tego dochodzi <b>+20 pkt bonus za aktywny dzień</b> (raz dziennie). Nie zapomnij wrzucić <b>zrzutu ekranu na WhatsApp</b> 📸.</div>';
+    detail+='<button class="btn" id="saveBtn" onclick="submitEntry()">Zapisz aktywność</button>';
+  }
+  app.innerHTML=
+    '<div class="card"><div class="who">Zalogowano: <b>'+me.name+'</b> ('+me.email+') <button class="x" style="margin-left:auto" onclick="logout()">Wyloguj</button></div></div>'
+   +'<div class="card"><h2>Co robiłeś?</h2><div class="acts">'+acts+'</div>'+detail+'</div>'
+   +'<div class="card"><h2>Twoje dzisiejsze wpisy</h2><div id="mine"><div class="msg" style="color:#999">Wczytywanie…</div></div></div>';
+  loadMine();
+}
+
+function pick(v){ sel=CATS.find(c=>c.v===v); renderWizard(); }
+function onVal(){
+  const el=document.getElementById('val'); const pv=document.getElementById('pv');
+  if(!el.value){ pv.innerHTML='<span style="color:#999">Podaj wartość, żeby zobaczyć punkty.</span>'; return; }
+  const p=previewPts(sel, el.value);
+  pv.innerHTML=p.html+'<div class="sub">podgląd punktów za samą aktywność</div>';
+}
+
+async function submitEntry(){
+  const val=document.getElementById('val').value;
+  if(!val){ return; }
+  const date=document.getElementById('dt').value||todayISO();
+  const row={email:me.email, participant_id:me.id, activity_date:date, category:sel.v, source:'self'};
+  if(sel.kind==='dist') row.distance_km=parseFloat(val);
+  else { row.duration_min=parseInt(val); row.time_type=document.getElementById('tt').value; }
+  const btn=document.getElementById('saveBtn'); btn.disabled=true; btn.textContent='Zapisuję…';
+  const {error}=await sb.from('submissions').insert(row);
+  if(error){ btn.disabled=false; btn.textContent='Zapisz aktywność'; alert('Błąd zapisu: '+error.message); return; }
+  sel=null; renderWizard();
+}
+
+async function loadMine(){
+  const box=document.getElementById('mine'); if(!box) return;
+  const {data,error}=await sb.from('submissions').select('*').eq('activity_date',todayISO()).order('created_at',{ascending:false});
+  if(error){ box.innerHTML='<div class="msg err">Błąd: '+error.message+'</div>'; return; }
+  if(!data || !data.length){ box.innerHTML='<div class="msg" style="color:#999">Brak wpisów na dziś.</div>'; return; }
+  const ic={run:'🏃',walk:'🚶',bike:'🚴',swim:'🏊',time:'💪'};
+  box.innerHTML=data.map(s=>{
+    const what=s.category==='time'?(s.duration_min+' min'):(s.distance_km+' km');
+    return '<div class="entry">'+ic[s.category]+' <b>'+what+'</b> <span style="color:#999">'+s.activity_date+'</span>'
+      +'<button class="x" onclick="delEntry(\''+s.id+'\')">usuń</button></div>';
+  }).join('');
+}
+async function delEntry(id){
+  if(!confirm('Usunąć ten wpis?')) return;
+  const {error}=await sb.from('submissions').delete().eq('id',id);
+  if(error){ alert('Błąd: '+error.message); return; }
+  loadMine();
+}
+async function logout(){ await sb.auth.signOut(); sel=null; me=null; screenLogin(); }
+
+// ══════════════ START ══════════════
+(async function init(){
+  if(!configOk()){ screenLogin(); return; }
+  sb=supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const {data:{session}}=await sb.auth.getSession();
+  if(session) screenApp(); else screenLogin();
+  sb.auth.onAuthStateChange((_e,s)=>{ if(s) screenApp(); });
+})();
+</script>
+</body>
+</html>
